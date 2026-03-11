@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WGS84转百度坐标(BD09)工具</title>
+  <!-- 引入Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 引入Font Awesome -->
+  <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+  <!-- 引入gcoord.js -->
+  <script src="https://cdn.jsdelivr.net/npm/gcoord@0.3.2/dist/gcoord.min.js"></script>
+  <!-- 引入百度地图API -->
+  <script src="https://api.map.baidu.com/api?v=1.0&type=webgl&ak=替换成你的ak"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#165DFF',
+            secondary: '#FF7D00',
+            neutral: {
+              100: '#F5F7FA',
+              200: '#E5E6EB',
+              300: '#C9CDD4',
+              400: '#86909C',
+              500: '#4E5969',
+              600: '#272E3B',
+              700: '#1D2129',
+            }
+          },
+          fontFamily: {
+            inter: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      }
+    }
+  </script>
+  
+  <style type="text/tailwindcss">
+    @layer utilities {
+      .content-auto {
+        content-visibility: auto;
+      }
+      .card-shadow {
+        box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.1);
+      }
+      .input-focus {
+        @apply focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all duration-300;
+      }
+      .btn-hover {
+        @apply hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300;
+      }
+      .map-container {
+        height: calc(100vh - 200px);
+      }
+      @media (max-width: 768px) {
+        .map-container {
+          height: 400px;
+        }
+      }
+    }
+  </style>
+</head>
+<body class="font-inter bg-neutral-100 text-neutral-700 min-h-screen flex flex-col">
+  <!-- 顶部导航 -->
+  <header class="bg-white shadow-sm sticky top-0 z-50">
+    <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+      <div class="flex items-center space-x-2">
+        <i class="fa fa-map-marker text-primary text-2xl"></i>
+        <h1 class="text-[clamp(1.25rem,3vw,1.75rem)] font-bold text-neutral-700">坐标转换工具</h1>
+      </div>
+      <div class="hidden md:flex items-center space-x-4">
+        <span class="text-sm text-neutral-500"><i class="fa fa-info-circle mr-1"></i> WGS84 → 百度BD09</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主内容区 -->
+  <main class="flex-grow container mx-auto px-4 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- 左侧：输入和转换区域 -->
+      <div class="lg:col-span-1 space-y-6">
+        <!-- 介绍卡片 -->
+        <div class="bg-white rounded-xl p-5 card-shadow transition-all duration-500 hover:shadow-xl">
+          <h2 class="text-lg font-semibold mb-3 flex items-center">
+            <i class="fa fa-info-circle text-primary mr-2"></i>工具说明
+          </h2>
+          <p class="text-sm text-neutral-500 leading-relaxed">
+            本工具可将WGS84坐标系（GPS原始坐标）转换为百度地图使用的BD09坐标系，并在地图上显示位置。
+            输入格式：纬度,经度（例如：39.908823,116.397470）
+          </p>
+        </div>
+        
+        <!-- 输入卡片 -->
+        <div class="bg-white rounded-xl p-5 card-shadow transition-all duration-500 hover:shadow-xl">
+          <h2 class="text-lg font-semibold mb-4 flex items-center">
+            <i class="fa fa-keyboard-o text-primary mr-2"></i>坐标输入
+          </h2>
+          
+          <div class="space-y-4">
+            <div>
+              <label for="wgs84-coord" class="block text-sm font-medium text-neutral-600 mb-1">WGS84坐标 (纬度,经度)</label>
+              <div class="relative">
+                <input 
+                  type="text" 
+                  id="wgs84-coord" 
+                  value="113.383133,23.221628"
+                  placeholder="例如：116.397470,39.908823"
+                  class="w-full px-4 py-3 rounded-lg border border-neutral-300 input-focus"
+                >
+                <button id="clear-btn" class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 transition-colors">
+                  <i class="fa fa-times-circle"></i>
+                </button>
+              </div>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-3">
+              <button id="convert-btn" class="bg-primary text-white py-3 px-4 rounded-lg font-medium flex items-center justify-center btn-hover">
+                <i class="fa fa-exchange mr-2"></i>转换并定位
+              </button>
+              <button id="locate-btn" class="bg-white border border-primary text-primary py-3 px-4 rounded-lg font-medium flex items-center justify-center btn-hover">
+                <i class="fa fa-location-arrow mr-2"></i>我的位置
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- 结果卡片 -->
+        <div id="result-card" class="bg-white rounded-xl p-5 card-shadow hidden transition-all duration-500 hover:shadow-xl">
+          <h2 class="text-lg font-semibold mb-3 flex items-center">
+            <i class="fa fa-check-circle text-primary mr-2"></i>转换结果
+          </h2>
+          
+          <div class="space-y-3 text-sm">
+            <div class="flex justify-between items-center p-2 border-b border-neutral-200">
+              <span class="text-neutral-500">WGS84坐标：</span>
+              <span id="wgs84-result" class="font-medium"></span>
+            </div>
+            <div class="flex justify-between items-center p-2 border-b border-neutral-200">
+              <span class="text-neutral-500">百度BD09坐标：</span>
+              <span id="bd09-result" class="font-medium text-primary"></span>
+            </div>
+            <button id="copy-btn" class="w-full mt-2 py-2 text-sm text-primary border border-primary rounded-lg hover:bg-primary/5 transition-colors flex items-center justify-center">
+              <i class="fa fa-copy mr-1"></i>复制百度坐标
+            </button>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 右侧：地图区域 -->
+      <div class="lg:col-span-2">
+        <div class="bg-white rounded-xl p-1 card-shadow h-full flex flex-col" style="position: relative;">
+          <div class="p-3 border-b border-neutral-200 flex justify-between items-center">
+            <h2 class="font-semibold flex items-center">
+              <i class="fa fa-map text-primary mr-2"></i>地图定位
+            </h2>
+          </div>
+          <div id="map" class="flex-grow w-full map-container"></div>
+
+          <!-- 定位状态信息 -->
+          <div id="statusPanel" class="absolute bottom-6 left-1/2 transform -translate-x-1/2 bg-white rounded-xl shadow-lg p-4 w-11/12 max-w-md fade-in">
+            <div class="flex items-start space-x-4">
+              <div id="statusIcon" class="mt-1 text-primary">
+                <i class="fa fa-spinner fa-spin text-xl"></i>
+              </div>
+              <div class="flex-1">
+                <h2 id="statusTitle" class="font-semibold text-lg">正在定位...</h2>
+                <p id="statusMessage" class="text-gray-600 mt-1">正在获取您的当前位置，请稍候</p>
+                <div id="locationInfo" class="mt-3 hidden">
+                  <div class="flex items-center text-sm text-gray-500">
+                    <i class="fa fa-map-marker text-primary mr-2"></i>
+                    <span id="address">北京市海淀区中关村南大街5号</span>
+                  </div>
+                  <div class="flex items-center text-sm text-gray-500 mt-1">
+                    <i class="fa fa-crosshairs text-primary mr-2"></i>
+                    <span id="accuracy">定位精度: 15米</span>
+                  </div>
+                  <div class="flex items-center text-sm text-gray-500 mt-1">
+                    <i class="fa fa-crosshairs text-primary mr-2"></i>
+                    <span id="lang">经纬度: </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 底部信息 -->
+  <footer class="bg-white border-t border-neutral-200 py-4 mt-8">
+    <div class="container mx-auto px-4 text-center text-sm text-neutral-500">
+      <p>© 2023 坐标转换工具 | 使用proj4.js和百度地图API</p>
+    </div>
+  </footer>
+
+  <!-- 通知提示 -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-neutral-700 text-white px-4 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center z-50">
+    <i id="toast-icon" class="fa fa-info-circle mr-2"></i>
+    <span id="toast-message"></span>
+  </div>
+
+  <script>
+    // 初始化百度地图
+    let map, userMarker = null;;
+    // 创建自定义标记
+    const icon = new BMapGL.Icon("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23165DFF'%3E%3Cpath d='M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z'/%3E%3C/svg%3E", new BMapGL.Size(32, 32));
+
+    function initMap() {
+      // 默认定位到北京
+      map = new BMapGL.Map("map");
+      const point = new BMapGL.Point(116.404, 39.915);
+      userMarker = new BMapGL.Marker(point, {icon: icon});
+      map.addOverlay(userMarker);
+      map.centerAndZoom(point, 15);
+      map.enableScrollWheelZoom(true);
+      map.addControl(new BMapGL.NavigationControl({
+        	anchor: BMAP_ANCHOR_TOP_LEFT,
+          offset: new BMapGL.Size(-10, 10), 
+          type: BMAP_NAVIGATION_CONTROL_SMALL
+      }));
+      map.addControl(new BMapGL.MapTypeControl({
+        mapTypes: [BMAP_HYBRID_MAP, BMAP_NORMAL_MAP]
+      }));
+    }
+
+    initMap()
+
+    //坐标转换
+    document.getElementById('convert-btn').addEventListener('click', function() {
+      // 清除旧标记
+      if (userMarker) {
+          map.removeOverlay(userMarker);
+      }
+      const coordInput = document.getElementById('wgs84-coord');
+      const coordValue = coordInput.value.trim();
+      
+      // 验证输入
+      if (!coordValue) {
+        alert('请输入坐标值');
+        coordInput.focus();
+        return;
+      }
+
+      // 解析坐标（支持格式："经度,纬度" 或 "经度 纬度"）
+      const coordParts = coordValue.replace(/\s+/g, ',').split(',');
+      if (coordParts.length !== 2) {
+        alert('坐标格式错误，请使用"经度,纬度"或"经度 纬度"格式');
+        coordInput.focus();
+        return;
+      }
+
+      // 转换为数字
+      const lng = parseFloat(coordParts[0]);
+      const lat = parseFloat(coordParts[1]);
+      const point=convertWGS84ToBD09(lng, lat);
+      console.log(point)
+      // 将地图中心移动到定位点
+      map.panTo(point);  
+      // 创建标记
+      userMarker = new BMapGL.Marker(point, {icon: icon});
+      map.addOverlay(userMarker);
+    });
+
+
+    // 坐标转换函数
+    function convertWGS84ToBD09(lng, lat) {
+      try {
+        // 使用gcoord进行坐标转换
+        const bd09 = gcoord.transform(
+          [lng, lat],    // 原始坐标
+          gcoord.WGS84,  // 原始坐标系
+          gcoord.BD09    // 目标坐标系
+        );
+        return { lng: bd09[0], lat: bd09[1] };
+      } catch (error) {
+        console.error('坐标转换失败:', error);
+        showToast('坐标转换失败，请检查输入格式', 'error');
+        return null;
+      }
+    }
+
+    //定位
+    document.getElementById('locate-btn').addEventListener('click', function() {
+      locateUser();
+    });
+    // 初始化定位
+    const geolocation = new BMapGL.Geolocation();    
+    // 定位函数
+    function locateUser() {
+        // 更新状态信息
+        document.getElementById('statusTitle').textContent = '正在定位...';
+        document.getElementById('statusMessage').textContent = '正在获取您的当前位置，请稍候';
+        document.getElementById('statusIcon').innerHTML = '<i class="fa fa-spinner fa-spin text-xl"></i>';
+        document.getElementById('locationInfo').classList.add('hidden');
+        
+        // 清除旧标记
+        if (userMarker) {
+          map.removeOverlay(userMarker);
+        }
+        
+        // 启用SDK定位提升精度
+        geolocation.enableSDKLocation();
+        
+        // 获取当前位置
+        geolocation.getCurrentPosition(function(position) {
+            if (geolocation.getStatus() === BMAP_STATUS_SUCCESS) {
+              console.log("定位成功，position 对象：", position);               
+              const point = position.point;
+              const accuracy = position.accuracy;
+              const address = position.address ? position.address.province + position.address.city + position.address.district + position.address.street + position.address.street_number : '位置信息获取失败';
+              const locationType = getLocationTypeText(position.locationType);
+              
+              // 更新状态信息
+              document.getElementById('statusTitle').textContent = '定位成功';
+              document.getElementById('statusMessage').textContent = `定位方式: ${locationType}`;
+              document.getElementById('statusIcon').innerHTML = '<i class="fa fa-check-circle text-green-500 text-xl"></i>';
+              document.getElementById('address').textContent = address;
+              document.getElementById('accuracy').textContent = `定位精度: ${accuracy.toFixed(0)}米`;
+              document.getElementById('lang').textContent = `经纬度: ${point.lng},${point.lat}`;
+              document.getElementById('locationInfo').classList.remove('hidden');
+              
+              // 将地图中心移动到定位点
+              map.panTo(point);              
+              
+              // 创建标记
+              userMarker = new BMapGL.Marker(point, {icon: icon});
+              map.addOverlay(userMarker);
+              
+              // 添加脉冲动画效果
+              const pulseIcon = new BMapGL.Icon("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23165DFF'%3E%3Ccircle cx='12' cy='12' r='8' fill='none' stroke='%23165DFF' stroke-width='2'/%3E%3C/svg%3E", new BMapGL.Size(48, 48));
+              const pulseMarker = new BMapGL.Marker(point, {icon: pulseIcon});
+              pulseMarker.setZIndex(-1); // 放在主标记下方
+              map.addOverlay(pulseMarker);
+              
+              // 添加信息窗口
+              const infoWindow = new BMapGL.InfoWindow(`<div style="padding:10px;"><p>您的位置</p><p>精度: ${accuracy.toFixed(0)}米</p></div>`);
+              userMarker.addEventListener('click', function() {
+                this.openInfoWindow(infoWindow);
+              });
+              
+            } else {
+              handleLocationError(geolocation.getStatus());
+            }
+          },
+          {
+            enableHighAccuracy: true, // 启用高精度定位
+            timeout: 10000, // 超时时间10秒
+            maximumAge: 0, // 不使用缓存位置
+            needAddress: true // 需要地址信息
+          }
+        );
+      }
+      
+      // 处理定位错误
+      function handleLocationError(statusCode) {
+        const errorMessages = {
+          [BMAP_STATUS_PERMISSION_DENIED]: {
+            title: '定位失败',
+            message: '用户拒绝授予定位权限',
+            icon: '<i class="fa fa-exclamation-circle text-red-500 text-xl"></i>'
+          },
+          [BMAP_STATUS_TIMEOUT]: {
+            title: '定位超时',
+            message: '获取位置信息超时，请重试',
+            icon: '<i class="fa fa-clock-o text-orange-500 text-xl"></i>'
+          },
+          [BMAP_STATUS_UNKNOWN_ERROR]: {
+            title: '定位失败',
+            message: '未知错误，请稍后重试',
+            icon: '<i class="fa fa-question-circle text-gray-500 text-xl"></i>'
+          },
+          [BMAP_STATUS_LOCATION_SERVICE_DISABLED]: {
+            title: '定位服务不可用',
+            message: '请检查设备定位服务是否开启',
+            icon: '<i class="fa fa-wifi text-yellow-500 text-xl"></i>'
+          }
+        };
+        
+        const errorInfo = errorMessages[statusCode] || {
+          title: '定位失败',
+          message: `错误码: ${statusCode}`,
+          icon: '<i class="fa fa-exclamation-triangle text-orange-500 text-xl"></i>'
+        };
+        
+        document.getElementById('statusTitle').textContent = errorInfo.title;
+        document.getElementById('statusMessage').textContent = errorInfo.message;
+        document.getElementById('statusIcon').innerHTML = errorInfo.icon;
+        document.getElementById('locationInfo').classList.add('hidden');
+      }
+      
+      // 获取定位类型文本描述
+      function getLocationTypeText(type) {
+        const typeMap = {
+          1: 'GPS定位',
+          2: '基站定位',
+          3: 'IP定位',
+          4: '卫星定位',
+          5: 'WiFi定位',
+          6: 'SDK辅助定位'
+        };
+        return typeMap[type] || `未知`;
+      }  
+  </script>
