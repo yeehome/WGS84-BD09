@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>WGS84转百度坐标(BD09)工具</title>
+  <title>坐标转换工具WGS84转BD09/GCJ02坐标</title>
   <!-- 引入Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 引入Font Awesome -->
@@ -11,7 +11,7 @@
   <!-- 引入gcoord.js -->
   <script src="https://cdn.jsdelivr.net/npm/gcoord@0.3.2/dist/gcoord.min.js"></script>
   <!-- 引入百度地图API -->
-  <script src="https://api.map.baidu.com/api?v=1.0&type=webgl&ak=替换成你的ak"></script>
+  <script src="https://api.map.baidu.com/api?v=1.0&type=webgl&ak=qgt5gQBndpfrKDWzq33Q9GGkR1C3y2Tc"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -71,7 +71,7 @@
         <h1 class="text-[clamp(1.25rem,3vw,1.75rem)] font-bold text-neutral-700">坐标转换工具</h1>
       </div>
       <div class="hidden md:flex items-center space-x-4">
-        <span class="text-sm text-neutral-500"><i class="fa fa-info-circle mr-1"></i> WGS84 → 百度BD09</span>
+        <span class="text-sm text-neutral-500"><i class="fa fa-info-circle mr-1"></i> WGS84 → 百度BD09/GCJ02</span>
       </div>
     </div>
   </header>
@@ -87,7 +87,7 @@
             <i class="fa fa-info-circle text-primary mr-2"></i>工具说明
           </h2>
           <p class="text-sm text-neutral-500 leading-relaxed">
-            本工具可将WGS84坐标系（GPS原始坐标）转换为百度地图使用的BD09坐标系，并在地图上显示位置。
+            本工具可将WGS84坐标转换为BD09坐标/GCJ02坐标，并在地图上显示位置。
             输入格式：纬度,经度（例如：39.908823,116.397470）
           </p>
         </div>
@@ -100,18 +100,38 @@
           
           <div class="space-y-4">
             <div>
-              <label for="wgs84-coord" class="block text-sm font-medium text-neutral-600 mb-1">WGS84坐标 (纬度,经度)</label>
+              <label for="wgs84-coord" class="block text-sm font-medium text-neutral-600 mb-1">坐标 (纬度,经度)</label>
               <div class="relative">
                 <input 
                   type="text" 
                   id="wgs84-coord" 
-                  value="113.383133,23.221628"
+                  value="116.403939,39.914341"
                   placeholder="例如：116.397470,39.908823"
                   class="w-full px-4 py-3 rounded-lg border border-neutral-300 input-focus"
                 >
                 <button id="clear-btn" class="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 transition-colors">
                   <i class="fa fa-times-circle"></i>
                 </button>
+              </div>
+            </div>
+            
+            <!-- 添加坐标系选择 -->
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="source-crs" class="block text-sm font-medium text-neutral-600 mb-1">源坐标系</label>
+                <select id="source-crs" class="w-full px-4 py-3 rounded-lg border border-neutral-300 input-focus">
+                  <option value="WGS84">WGS84 (GPS)</option>
+                  <option value="GCJ02">GCJ02 (火星坐标)</option>
+                  <option value="BD09">BD09 (百度坐标)</option>
+                </select>
+              </div>
+              <div>
+                <label for="target-crs" class="block text-sm font-medium text-neutral-600 mb-1">目标坐标系</label>
+                <select id="target-crs" class="w-full px-4 py-3 rounded-lg border border-neutral-300 input-focus">
+                  <option value="BD09">BD09 (百度坐标)</option>
+                  <option value="GCJ02">GCJ02 (火星坐标)</option>
+                  <option value="WGS84">WGS84 (GPS)</option>
+                </select>
               </div>
             </div>
             
@@ -229,14 +249,19 @@
 
     initMap()
 
+    const coordInput = document.getElementById('wgs84-coord');
+    const coordValue = coordInput.value.trim();
+    // 解析坐标（支持格式："经度,纬度" 或 "经度 纬度"）
+    const coordParts = coordValue.replace(/\s+/g, ',').split(',');
+    const lng = parseFloat(coordParts[0]);
+    const lat = parseFloat(coordParts[1]);
+
     //坐标转换
     document.getElementById('convert-btn').addEventListener('click', function() {
       // 清除旧标记
       if (userMarker) {
           map.removeOverlay(userMarker);
-      }
-      const coordInput = document.getElementById('wgs84-coord');
-      const coordValue = coordInput.value.trim();
+      }      
       
       // 验证输入
       if (!coordValue) {
@@ -245,18 +270,17 @@
         return;
       }
 
-      // 解析坐标（支持格式："经度,纬度" 或 "经度 纬度"）
-      const coordParts = coordValue.replace(/\s+/g, ',').split(',');
+      
       if (coordParts.length !== 2) {
         alert('坐标格式错误，请使用"经度,纬度"或"经度 纬度"格式');
         coordInput.focus();
         return;
       }
 
-      // 转换为数字
-      const lng = parseFloat(coordParts[0]);
-      const lat = parseFloat(coordParts[1]);
-      const point=convertWGS84ToBD09(lng, lat);
+      // 转换为数字     
+      const sourceCRS = document.getElementById('source-crs').value;
+      const targetCRS = document.getElementById('target-crs').value;
+      const point = convertCoordinate(lng, lat, sourceCRS, targetCRS);
       console.log(point)
       // 将地图中心移动到定位点
       map.panTo(point);  
@@ -265,23 +289,69 @@
       map.addOverlay(userMarker);
     });
 
+    // 修改坐标转换函数
+function convertCoordinate(lng, lat, sourceCRS, targetCRS) {
+  try {
+    const source = {
+      'WGS84': gcoord.WGS84,
+      'GCJ02': gcoord.GCJ02,
+      'BD09': gcoord.BD09
+    }[sourceCRS];
+    
+    const target = {
+      'WGS84': gcoord.WGS84,
+      'GCJ02': gcoord.GCJ02,
+      'BD09': gcoord.BD09
+    }[targetCRS];
+    
+    const result = gcoord.transform([lng, lat], source, target);
+    return { lng: result[0], lat: result[1] };
+  } catch (error) {
+    console.error('坐标转换失败:', error);
+    showToast('坐标转换失败，请检查输入格式', 'error');
+    return null;
+  }
+}
 
-    // 坐标转换函数
-    function convertWGS84ToBD09(lng, lat) {
-      try {
-        // 使用gcoord进行坐标转换
-        const bd09 = gcoord.transform(
-          [lng, lat],    // 原始坐标
-          gcoord.WGS84,  // 原始坐标系
-          gcoord.BD09    // 目标坐标系
-        );
-        return { lng: bd09[0], lat: bd09[1] };
-      } catch (error) {
-        console.error('坐标转换失败:', error);
-        showToast('坐标转换失败，请检查输入格式', 'error');
-        return null;
-      }
-    }
+// 修改转换按钮事件处理
+document.getElementById('convert-btn').addEventListener('click', function() {
+  // ... 现有代码 ...
+  
+  const sourceCRS = document.getElementById('source-crs').value;
+  const targetCRS = document.getElementById('target-crs').value;
+  const point = convertCoordinate(lng, lat, sourceCRS, targetCRS);
+  
+  // ... 后续代码 ...
+
+
+// 显示结果卡片
+const resultCard = document.getElementById('result-card');
+  resultCard.classList.remove('hidden');
+  resultCard.innerHTML = `
+    <h2 class="text-lg font-semibold mb-3 flex items-center">
+      <i class="fa fa-check-circle text-primary mr-2"></i>转换结果
+    </h2>
+    <div class="space-y-3 text-sm">
+      <div class="flex justify-between items-center p-2 border-b border-neutral-200">
+        <span class="text-neutral-500">${sourceCRS}坐标：</span>
+        <span id="source-result" class="font-medium">${lng},${lat}</span>
+      </div>
+      <div class="flex justify-between items-center p-2 border-b border-neutral-200">
+        <span class="text-neutral-500">${targetCRS}坐标：</span>
+        <span id="target-result" class="font-medium text-primary">${point.lng},${point.lat}</span>
+      </div>
+      <button id="copy-btn" class="w-full mt-2 py-2 text-sm text-primary border border-primary rounded-lg hover:bg-primary/5 transition-colors flex items-center justify-center">
+        <i class="fa fa-copy mr-1"></i>复制${targetCRS}坐标
+      </button>
+    </div>
+  `;
+
+  // 添加复制功能
+  document.getElementById('copy-btn').addEventListener('click', function() {
+    navigator.clipboard.writeText(`${point.lng},${point.lat}`);
+    showToast(`${targetCRS}坐标已复制`, 'success');
+  });
+});
 
     //定位
     document.getElementById('locate-btn').addEventListener('click', function() {
